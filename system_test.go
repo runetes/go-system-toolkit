@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	system "github.com/adevinta/go-system-toolkit"
+	system "github.com/runetes/go-system-toolkit"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

@@ -1,4 +1,4 @@
-module github.com/adevinta/go-system-toolkit
+module github.com/runetes/go-system-toolkit
 
 go 1.22
 
