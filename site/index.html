@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>go-system-toolkit: swap the OS out of your Go tests</title>
+  <meta name="description" content="A small Go library: package variables for the filesystem, current user and stdout, and one Reset call that restores them and the environment after a test.">
+  <meta name="theme-color" content="#1f9f74">
+  <link rel="canonical" href="https://go-system-toolkit.runetes.dev/">
+  <link rel="icon" href="https://runetes.dev/assets/rune.svg" type="image/svg+xml">
+  <link rel="preload" href="https://runetes.dev/assets/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="https://runetes.dev/assets/fonts.css">
+  <link rel="stylesheet" href="https://runetes.dev/assets/style.css">
+  <link rel="stylesheet" href="https://runetes.dev/assets/docs.css">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="go-system-toolkit: swap the OS out of your Go tests">
+  <meta property="og:description" content="Replace the filesystem, current user and stdout in a test, then restore everything with one call.">
+  <meta property="og:url" content="https://go-system-toolkit.runetes.dev/">
+  <meta property="og:image" content="https://runetes.dev/assets/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="https://runetes.dev/" aria-label="Runetes home">
+        <img src="https://runetes.dev/assets/rune.svg" alt="" width="24" height="24">
+        Runetes
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="https://runetes.dev/#writing">Writing</a>
+        <a href="https://runetes.dev/#open-source">Open source</a>
+      </nav>
+      <a class="button small" href="https://github.com/runetes/go-system-toolkit">GitHub</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="docs-hero">
+      <div class="wrap">
+        <div>
+          <h1>go-system-toolkit</h1>
+          <p class="lede">A small Go library for code that touches the machine. Read the filesystem, user and stdout through package variables, swap them in a test, and restore them with one call.</p>
+          <div class="actions">
+            <a class="button primary" href="#start">Get started</a>
+            <a class="button" href="https://pkg.go.dev/github.com/runetes/go-system-toolkit">Go reference</a>
+            <a class="button" href="https://github.com/runetes/go-system-toolkit">View the source</a>
+          </div>
+          <p class="origin">A community fork of <a href="https://github.com/adevinta/go-system-toolkit">adevinta/go-system-toolkit</a>, maintained by Runetes. MIT.</p>
+        </div>
+        <figure class="terminal">
+          <figcaption>a test that leaves no trace behind</figcaption>
+<pre>func TestWriteProfile(t *testing.T) {
+    t.Cleanup(system.Reset)
+
+    <span class="note">// in memory, gone after the test</span>
+    system.DefaultFileSystem = afero.NewMemMapFs()
+    system.Stdout = &amp;bytes.Buffer{}
+    os.Setenv("REGION", "eu-south-2")
+    <span class="note">// ...call the code under test</span>
+}</pre>
+        </figure>
+      </div>
+    </section>
+
+    <div class="wrap docs">
+      <nav class="toc" aria-label="On this page">
+        <h2>On this page</h2>
+        <ol>
+          <li><a href="#why">Why it exists</a></li>
+          <li><a href="#start">Get started</a></li>
+          <li><a href="#test">Write a test</a></li>
+          <li><a href="#reset">What Reset restores</a></li>
+          <li><a href="#api">API</a></li>
+          <li><a href="#limits">Limits</a></li>
+          <li><a href="#develop">Develop</a></li>
+        </ol>
+      </nav>
+
+      <article class="doc">
+        <section id="why">
+          <h2>Why it exists</h2>
+          <p>Code that calls <code>os.Open</code>, <code>user.Current</code> or <code>fmt.Println</code> directly is awkward to test: the test writes real files, depends on who runs it and cannot read the output. Tests that set environment variables or change directory also leak those changes into the next test.</p>
+          <p>This library gives your code a seam for the first problem and your tests a single cleanup call for the second.</p>
+        </section>
+
+        <section id="start">
+          <h2>Get started</h2>
+          <p>You need Go 1.22 or later. The repository has no tagged release, so <code>go get</code> pins a commit.</p>
+<pre><code><span class="prompt">$ </span>go get github.com/runetes/go-system-toolkit</code></pre>
+          <p>The import path ends in <code>go-system-toolkit</code> and the package is called <code>system</code>:</p>
+<pre><code>import system "github.com/runetes/go-system-toolkit"</code></pre>
+          <p>In your production code, use the package variables where you would use the standard library:</p>
+          <div class="table">
+            <table>
+              <thead><tr><th scope="col">Instead of</th><th scope="col">Use</th></tr></thead>
+              <tbody>
+                <tr><td><code>os</code> file calls</td><td><code>system.DefaultFileSystem</code>, an <code>afero.Fs</code></td></tr>
+                <tr><td><code>user.Current()</code></td><td><code>system.CurrentUser()</code></td></tr>
+                <tr><td><code>os.Stdout</code></td><td><code>system.Stdout</code>, an <code>io.Writer</code></td></tr>
+                <tr><td><code>os.LookupEnv</code> plus a fallback</td><td><code>system.GetenvOrDefault(key, fallback)</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="test">
+          <h2>Write a test</h2>
+          <p>Put both halves in a <code>_test.go</code> file to try it. The function under test only goes through the package:</p>
+<pre><code>package system_test
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/user"
+	"testing"
+
+	system "github.com/runetes/go-system-toolkit"
+	"github.com/spf13/afero"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// Code under test: reads and writes only through the package's variables.
+func writeProfile() error {
+	u, err := system.CurrentUser()
+	if err != nil {
+		return err
+	}
+	region := system.GetenvOrDefault("REGION", "eu-west-1")
+	err = afero.WriteFile(system.DefaultFileSystem, "/etc/app/profile",
+		[]byte(u.Username+" "+region+"\n"), 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(system.Stdout, "profile written for", u.Username)
+	return err
+}
+
+func TestWriteProfile(t *testing.T) {
+	t.Cleanup(system.Reset)
+
+	out := &amp;bytes.Buffer{}
+	system.Stdout = out
+	system.DefaultFileSystem = afero.NewMemMapFs()
+	system.CurrentUser = func() (*user.User, error) {
+		return &amp;user.User{Username: "ada"}, nil
+	}
+	os.Setenv("REGION", "eu-south-2")
+
+	require.NoError(t, writeProfile())
+
+	got, err := afero.ReadFile(system.DefaultFileSystem, "/etc/app/profile")
+	require.NoError(t, err)
+	assert.Equal(t, "ada eu-south-2\n", string(got))
+	assert.Equal(t, "profile written for ada\n", out.String())
+}</code></pre>
+          <p>Run it:</p>
+<pre><code><span class="prompt">$ </span>go test ./...</code></pre>
+        </section>
+
+        <section id="reset">
+          <h2>What Reset restores</h2>
+          <p>The package takes a snapshot when it is first imported. <code>Reset</code> puts these back:</p>
+          <div class="table">
+            <table>
+              <thead><tr><th scope="col">State</th><th scope="col">After Reset</th></tr></thead>
+              <tbody>
+                <tr><td>Environment variables</td><td>Changed and removed variables get their old value; added ones are unset</td></tr>
+                <tr><td>Working directory</td><td>The directory at import</td></tr>
+                <tr><td><code>os.Args</code></td><td>The slice at import</td></tr>
+                <tr><td><code>http.DefaultClient</code>, <code>http.DefaultTransport</code></td><td>The values at import</td></tr>
+                <tr><td><code>DefaultFileSystem</code></td><td>The filesystem at import, <code>afero.NewOsFs()</code></td></tr>
+                <tr><td><code>CurrentUser</code></td><td><code>user.Current</code></td></tr>
+                <tr><td><code>Stdout</code></td><td>Whatever <code>os.Stdout</code> is at the time of the call</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="api">
+          <h2>API</h2>
+          <div class="table">
+            <table>
+              <thead><tr><th scope="col">Symbol</th><th scope="col">What it does</th></tr></thead>
+              <tbody>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-system-toolkit#pkg-variables"><code>DefaultFileSystem</code></a></td><td>The filesystem your code should use. Starts as the OS filesystem.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-system-toolkit#pkg-variables"><code>CurrentUser</code></a></td><td>A <code>func() (*user.User, error)</code>. Starts as <code>user.Current</code>.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-system-toolkit#pkg-variables"><code>Stdout</code></a></td><td>Where your code should print. Starts as <code>os.Stdout</code>.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-system-toolkit#Env"><code>Env</code></a></td><td>The current environment as a <code>map[string]string</code>.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-system-toolkit#GetenvOrDefault"><code>GetenvOrDefault</code></a></td><td>The variable's value, or the fallback when it is unset. A variable set to an empty string returns the empty string.</td></tr>
+                <tr><td><a href="https://pkg.go.dev/github.com/runetes/go-system-toolkit#Reset"><code>Reset</code></a></td><td>Restores the state listed above.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="limits">
+          <h2>Limits</h2>
+          <ul>
+            <li>Everything is process-wide global state. Do not use <code>t.Parallel()</code> in tests that replace a variable, change the environment or call <code>Reset</code>.</li>
+            <li><code>Reset</code> restores the <code>http.DefaultClient</code> and <code>http.DefaultTransport</code> pointers, not their fields. If you set <code>http.DefaultClient.Timeout</code> or similar, the change survives.</li>
+            <li>The same goes for <code>os.Args</code>: assigning a new slice is undone, overwriting an element in place is not.</li>
+            <li>Environment variables set after the package is imported, including in <code>TestMain</code>, are removed by <code>Reset</code>.</li>
+            <li>The library only redirects code that goes through it. A direct <code>os.ReadFile</code> still reads the real disk.</li>
+          </ul>
+        </section>
+
+        <section id="develop">
+          <h2>Develop and contribute</h2>
+<pre><code><span class="prompt">$ </span>git clone https://github.com/runetes/go-system-toolkit
+<span class="prompt">$ </span>cd go-system-toolkit
+<span class="prompt">$ </span>go test ./...</code></pre>
+          <p>CI runs the tests with Go 1.22 on every pull request. Report bugs in the <a href="https://github.com/runetes/go-system-toolkit/issues">issue tracker</a>.</p>
+        </section>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div>
+        <img src="https://runetes.dev/assets/rune.svg" alt="" width="32" height="32">
+        <p>Runetes comes from <b>ᚱ</b> Raidho, the rune of the journey, and <i>-netes</i>, for the platforms we ran.</p>
+      </div>
+      <ul>
+        <li><a href="https://runetes.dev/">runetes.dev</a></li>
+        <li><a href="https://github.com/runetes/go-system-toolkit/issues">Report an issue</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
